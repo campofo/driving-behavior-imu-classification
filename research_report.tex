@@ -1,0 +1,493 @@
+\documentclass[12pt, a4paper]{article}
+
+% -- PACKAGES ------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{cleveref}
+\usepackage{csquotes}
+
+% Bibliography
+\usepackage[style=apa, backend=biber]{biblatex}
+\addbibresource{references.bib}
+
+% -- COLOURS -------------------------------------------------
+\definecolor{headingblue}{RGB}{31, 56, 100}
+\definecolor{subblue}{RGB}{46, 117, 182}
+\definecolor{placeholder}{RGB}{136, 136, 136}
+
+% -- HEADING STYLES -----------------------------------------
+\titleformat{\section}
+  {\Large\bfseries\color{headingblue}}{\thesection}{1em}{}
+  [\vspace{-0.4em}\textcolor{subblue}{\rule{\linewidth}{0.6pt}}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{subblue}}{\thesubsection}{1em}{}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{subblue}}{\thesubsubsection}{1em}{}
+
+\titlespacing*{\section}{0pt}{2em}{0.8em}
+\titlespacing*{\subsection}{0pt}{1.4em}{0.4em}
+
+% -- HEADER / FOOTER ----------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.6pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyhead[L]{\small\textcolor{subblue}{\textbf{RESEARCH REPORT}}\quad\textcolor{gray}{|}\quad\textit{\small Driving Behavior IMU Classification}}
+\fancyfoot[C]{\small\textcolor{gray}{Page \thepage}}
+
+% -- HYPERREF SETUP -----------------------------------------
+\hypersetup{
+  colorlinks = true,
+  linkcolor  = subblue,
+  citecolor  = subblue,
+  urlcolor   = subblue,
+  pdftitle   = {Risky Driving Behaviour Detection from Multi-Channel IMU Data},
+  pdfauthor  = {Driving Behavior IMU Classification Project},
+}
+
+\graphicspath{{results/figures/}}
+\onehalfspacing
+
+\begin{document}
+
+% -- COVER PAGE ---------------------------------------------
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+
+  {\Huge\bfseries\color{headingblue} Risky Driving Behaviour Detection from Multi-Channel IMU Data \par}
+  \vspace{0.8em}
+  {\Large\itshape\color{subblue} A comparative study of classical machine learning and deep learning models for reckless manoeuvre classification \par}
+
+  \vspace{1.5em}
+  \textcolor{subblue}{\rule{0.6\linewidth}{1pt}}
+  \vspace{1.5em}
+
+  \begin{tabular}{rl}
+    \textbf{Prepared by:}  & Driving Behavior IMU Classification Project \\[0.5em]
+    \textbf{Affiliation:}  & Data Science / Intelligent Transportation Systems \\[0.5em]
+    \textbf{Date:}         & May 2026 \\[0.5em]
+    \textbf{Version:}      & Final Draft \\
+  \end{tabular}
+
+  \vfill
+\end{titlepage}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Abstract}
+
+This report investigates the classification of risky driving manoeuvres using six-channel inertial measurement unit (IMU) data collected from an MPU6050 accelerometer and gyroscope mounted on vehicle dashboards. The study uses a public driving behaviour dataset containing sudden acceleration, sudden right turn, sudden left turn, and sudden brake events recorded at approximately 2 Hz across three drivers and three vehicles \parencite{yuksel2020driving}. The project implements a reproducible pipeline that loads raw and pre-extracted features, segments raw signals into 14-second windows, trains classical machine learning and deep learning models, and evaluates performance using macro F1-score and Cohen's kappa. Classical models include Random Forest, XGBoost, and support vector machines; deep learning models include a one-dimensional convolutional neural network and a CNN-LSTM hybrid. Results show that the feature-based XGBoost model achieved the strongest reported performance, with macro F1 = 0.9981 and kappa = 0.9976, followed closely by SVM and Random Forest. Deep learning models performed lower on the available windowed sequence set, suggesting that the current dataset size favours engineered statistical features over learned temporal representations. Feature-importance analysis indicates that gyroscope-derived measures, especially yaw and pitch-related summaries, are highly discriminative. The study concludes that low-cost IMU sensing can support high-performing risky manoeuvre classification, but future work should use real driver identifiers, larger independent validation data, and deployment-oriented latency testing before safety-critical use.
+
+\vspace{0.8em}
+\noindent\textbf{Keywords:} risky driving behaviour, reckless driving, IMU, accelerometer, gyroscope, machine learning, XGBoost, explainable AI
+
+\newpage
+
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Background and Context}
+
+Road safety analytics increasingly uses in-vehicle sensors and machine learning to identify driving patterns associated with elevated crash risk. Modern smartphones, embedded telematics units, and low-cost microcontroller systems can capture acceleration and angular velocity signals that reflect vehicle motion during braking, acceleration, turning, and lane-change events. These signals are especially useful because risky manoeuvres often have clear physical signatures: sudden acceleration changes longitudinal acceleration, abrupt braking creates deceleration peaks, and sharp turns affect lateral acceleration and yaw rate.
+
+This project focuses on a public driving behaviour dataset published on Mendeley Data by \textcite{yuksel2020driving}. The dataset contains accelerometer readings on X, Y, and Z axes and gyroscope readings on X, Y, and Z axes. It was collected with an MPU6050 sensor connected to a Raspberry Pi 3 Model B, mounted at the centre of the dashboard, and recorded at an average sampling rate of two rows per second. The documented manoeuvres are sudden acceleration, sudden right turn, sudden left turn, and sudden brake.
+
+The project codebase implements both feature-based classical machine learning and sequence-based deep learning. The feature-based route uses pre-extracted statistical feature matrices for several window sizes, with 14 seconds identified in the dataset documentation as the best window length. The sequence route loads raw sensor data, creates 28-sample windows, and trains neural networks directly on the time-series representation.
+
+The research is motivated by the practical need for systems that can operate without expensive vehicle integration. A dedicated controller-area-network connection can provide rich vehicle data, but it is not always available to researchers, fleet operators, or low-cost monitoring applications. By contrast, IMU hardware can be installed quickly, and similar sensors are already present in smartphones. This makes IMU-based detection a realistic option for driver coaching tools, low-cost fleet monitoring, and proof-of-concept intelligent transportation systems. The trade-off is that IMU signals are indirect: they measure motion rather than driver intention, and they can be affected by vehicle suspension, road surface, sensor orientation, and mounting stability. These factors make careful preprocessing and validation essential.
+
+Another motivation is methodological. Risky driving datasets often contain repeated examples from a small number of drivers, and time-windowing can create highly correlated samples. If training and test sets are produced by random splitting, the model may be evaluated on windows that are very similar to those it has already seen. Such evaluation can inflate performance and create overconfidence. For that reason, this report treats driver-aware validation as a core research requirement, while also making clear where the local files prevent a perfect implementation of that requirement.
+
+\subsection{Problem Statement}
+
+The central problem is to determine whether multi-channel IMU data can reliably distinguish four risky driving behaviours and which modelling approach is most appropriate for the available data. Although deep learning is often attractive for sensor time-series modelling, small datasets can make engineered feature methods more reliable. A further methodological challenge is that honest driver-level generalisation requires validation across drivers rather than random sample splitting. The current processed feature files do not include real driver identifiers, so the implemented Leave-One-Driver-Out (LODO) evaluation relies on synthetic driver IDs based on the data collection summary. This improves the structure of the evaluation pipeline, but it limits the strength of any claim about real unseen-driver performance.
+
+The project therefore has two linked problems. The first is predictive: build models that can separate manoeuvre classes accurately from the available IMU measurements. The second is evaluative: determine how much confidence should be placed in those results given the dataset structure and available metadata. Treating these problems together is important because a high metric is not sufficient for a safety-related system. The performance must be supported by a defensible validation design and by evidence that the model is learning plausible movement patterns rather than artefacts of data collection.
+
+\subsection{Research Objectives}
+
+The primary objectives of this research are:
+\begin{itemize}
+  \item To build a reproducible pipeline for classifying four risky driving behaviours from six-channel IMU data.
+  \item To compare classical feature-based models against deep learning models trained on raw windowed sequences.
+  \item To evaluate model performance using macro F1-score and Cohen's kappa rather than accuracy alone.
+  \item To interpret the most discriminative sensor features and relate them to vehicle-motion physics.
+  \item To identify limitations that must be addressed before the system can support real-world driver monitoring.
+\end{itemize}
+
+\subsection{Research Questions}
+
+This report addresses the following research questions:
+\begin{enumerate}
+  \item Which model family performs best for classifying sudden acceleration, sudden right turn, sudden left turn, and sudden brake events?
+  \item Do engineered IMU features provide stronger performance than learned temporal representations on the available dataset?
+  \item Which sensor axes and feature types contribute most to classification performance?
+  \item What methodological limitations affect the validity and generalisability of the reported results?
+\end{enumerate}
+
+\subsection{Scope and Limitations}
+
+The scope of this research is limited to the project files in the current repository: the raw sensor CSV, pre-extracted feature matrices, model-training scripts, figures, and metrics outputs. The study does not add new field data and does not evaluate real-time deployment on embedded hardware. The strongest limitation is the absence of true driver identifiers in the local raw and feature matrices. The implementation synthesises driver IDs from documented per-driver task counts, so LODO-style results should be interpreted as a pipeline demonstration rather than definitive unseen-driver evidence. The dataset is also small, involving three male drivers, three vehicles, dry asphalt roads, and sunny conditions, which restricts demographic, environmental, and geographic generalisation.
+
+The report also does not attempt to infer driver intent beyond the provided labels. For example, a sudden brake may occur because of unsafe following distance, an obstacle, or an instructed test manoeuvre. The IMU record can identify the physical event, but it cannot by itself determine whether the event was justified or blameworthy. The phrase ``risky driving behaviour'' is therefore used in the operational sense defined by the dataset: the four labelled manoeuvre classes represent driving events that may be risky under ordinary traffic conditions.
+
+\subsection{Report Structure}
+
+Section 2 reviews relevant literature and frames the modelling approach. Section 3 describes the dataset, preprocessing, models, and evaluation design. Section 4 presents model results and explainability findings. Section 5 discusses interpretation, implications, and limitations. Section 6 concludes with recommendations and future research directions.
+
+\newpage
+
+\section{Literature Review}
+
+\subsection{Overview of Existing Research}
+
+Risky driving behaviour detection is commonly treated as a time-series classification problem using motion sensors, vehicle telemetry, video, or combinations of these data sources. In low-cost sensing contexts, accelerometers and gyroscopes are attractive because they are inexpensive, compact, and directly connected to vehicle dynamics. The Mendeley dataset used here was designed for this purpose, with accelerometer and gyroscope channels collected for four risky manoeuvre classes \parencite{yuksel2020driving}.
+
+Inertial sensors provide complementary signals. Accelerometers capture linear acceleration along the longitudinal, lateral, and vertical axes. Gyroscopes capture angular velocity around the roll, pitch, and yaw axes. For a vehicle, longitudinal acceleration is particularly relevant to acceleration and braking, lateral acceleration is relevant to turning and lane changes, and yaw rate is relevant to the rotational component of turns. The combination of these channels can therefore encode both the magnitude and the direction of a manoeuvre. This is why the present project describes the dataset as multi-channel rather than multimodal: all channels come from the same broad inertial sensing modality, but each channel captures a different physical component of vehicle movement.
+
+Early smartphone and motion-sensor studies established that risky or abnormal driving behaviours can be detected without direct access to expensive vehicle systems. \textcite{ferreirajunior2017driver} investigated driver behaviour profiling with Android smartphone sensors and machine learning, arguing that low-cost sensor combinations can support driver aggressiveness classification. Their work is important for this project because it frames driver profiling as a practical sensing-and-classification task rather than only a vehicle-engineering problem. It also shows why sensor choice matters: different combinations of accelerometer, gyroscope, magnetometer, and other smartphone signals can lead to different classification performance.
+
+\textcite{chen2015d3} proposed D\textsuperscript{3}, a fine-grained abnormal driving behaviour detection and identification system using smartphone sensors. Instead of only separating normal and abnormal driving, D\textsuperscript{3} distinguishes specific behaviours such as sudden braking, weaving, swerving, sideslipping, fast U-turns, and wide-radius turning. This is directly relevant to the present report because the current project also performs fine-grained classification among multiple risky manoeuvre types. The D\textsuperscript{3} study supports the assumption that different abnormal driving events have distinguishable acceleration and orientation patterns, while also demonstrating that SVM-based feature learning can be competitive for this problem family.
+
+Another important strand of work connects sensor features to vehicle physics. \textcite{wu2016novel} developed a model-based driving behaviour recognition system using motion sensors and rigid-body kinematic reasoning. Their work used a nine-axis motion sensor, Kalman filtering, adaptive time windows, and classifier comparison. The key contribution for this report is not the exact hardware configuration, but the argument that feature extraction should be guided by the expected movement of a vehicle. This strengthens the interpretation of the current feature-importance results: gyroscope and acceleration summaries are not arbitrary predictors but measurements tied to turning, braking, and acceleration dynamics.
+
+Classical machine learning remains a strong baseline for structured sensor features. Random Forests combine many decision trees to reduce variance and capture nonlinear feature interactions \parencite{breiman2001random}. Support vector machines are effective margin-based classifiers, particularly when scaled features and kernel functions are appropriate \parencite{cortes1995support}. XGBoost is a regularised gradient-boosted tree system widely used for tabular prediction tasks because it captures nonlinearities while controlling complexity \parencite{chen2016xgboost}.
+
+For small and medium-sized sensor datasets, classical feature-based models can be especially competitive. Time-domain summaries such as mean, standard deviation, maximum, minimum, range, and signal energy compress a window into stable descriptors. Frequency-domain summaries can capture oscillatory patterns or vibration-like components. Covariance and cross-axis relationships can indicate whether two axes move together during a manoeuvre. These engineered features reduce the learning burden placed on the classifier: instead of learning raw temporal structure from a limited number of windows, the model learns decision boundaries over compact descriptors.
+
+The importance of engineered features is reinforced by studies that use smartphone or external-sensor feature extraction for driver monitoring. Many systems derive event-level representations from short windows and then classify those windows with SVMs, decision trees, ensemble models, or neural networks. This pattern is similar to the feature route used in the present repository, where 14-second windows are summarised into a structured table. The advantage is interpretability and data efficiency; the disadvantage is that the feature set must be chosen carefully so that it captures the relevant event dynamics.
+
+Sensor fusion literature also helps explain the value of using both accelerometer and gyroscope readings. \textcite{lattanzi2020improving} studied unsafe driver-behaviour identification with in-vehicle data augmented by external gyroscope and magnetometer signals. Their results showed that adding gyroscopic information improved classification compared with in-vehicle features alone, while magnetometer information added relatively little beyond the gyroscope in their setting. This aligns closely with the findings in this project, where Random Forest importance rankings place several gyroscope-derived variables among the strongest predictors. The broader lesson is that rotational motion is often essential for distinguishing turning and handling-related behaviours.
+
+Deep learning offers a different route. Convolutional neural networks can learn local temporal motifs such as peaks, changes, and short movement patterns. Recurrent models such as LSTMs can model temporal order and dependencies across the window. Hybrid CNN-LSTM architectures combine these strengths by using convolutional filters for local feature extraction and recurrence for sequential integration. However, these models usually require more data than tree ensembles or support vector machines, especially when the signal is low-frequency and the number of labelled participants is small. The comparison in this report is therefore not simply a contest between algorithms; it is also a test of whether the dataset has enough depth to support learned temporal representations.
+
+Recent work in driver behaviour classification increasingly includes deep learning, especially when richer sensor streams or larger datasets are available. Neural models can reduce dependence on handcrafted features and can learn complex temporal relationships. Nevertheless, deep learning does not remove the need for careful validation. In small participant datasets, neural networks can learn driver-specific patterns, sensor-placement artefacts, or route-specific signatures rather than general event dynamics. This is why the current report treats deep learning as an important experimental comparison, but not automatically as the preferred model family.
+
+Class imbalance is a common concern in event classification. SMOTE addresses this issue by synthesising new minority-class examples in feature space rather than simply duplicating existing samples \parencite{chawla2002smote}. For safety-related evaluation, oversampling must be applied inside each training fold only; applying it before splitting would leak synthetic information into the test set.
+
+Explainability is especially important for driving-behaviour systems because false alerts and opaque decisions can reduce trust. SHAP provides additive feature-attribution explanations for model predictions \parencite{lundberg2017shap}, while Grad-CAM highlights time or spatial regions that influence convolutional neural network decisions \parencite{selvaraju2017gradcam}. In this project, Random Forest feature importances and CNN Grad-CAM visualisations provide complementary interpretability views.
+
+Interpretability also provides a basic scientific validity check. If a model classifies turns primarily from yaw-related gyroscope statistics and classifies acceleration or braking from acceleration-related features, its decisions are more consistent with the physics of vehicle movement. If, instead, the model relied mainly on arbitrary or unstable artefacts, such as row order or collection-specific noise, high performance would be less trustworthy. The feature-importance analysis in this report is therefore used not only to explain the model but also to assess whether the learned relationships are plausible.
+
+The literature also highlights the importance of context. Driving events can be ambiguous when viewed only through an IMU window. A high lateral acceleration may indicate aggressive turning, but it may also occur during a necessary evasive manoeuvre. A hard brake may reflect unsafe driving, or it may be the safest response to a pedestrian, traffic signal, or vehicle ahead. Several driver-profiling systems therefore combine event detection with broader context such as GPS, speed, road type, or repeated behaviour over time. The present project focuses on event classification from IMU signals, so its outputs should be interpreted as detected manoeuvre types rather than complete judgements about driver responsibility.
+
+\subsection{Theoretical Framework}
+
+The project is framed by supervised pattern recognition for multi-channel inertial time-series data. Each driving event is represented either as a fixed-length sensor window or as a statistical feature vector extracted from that window. The modelling assumption is that each manoeuvre produces a distinct distribution of acceleration and angular-velocity patterns. For example, right and left turns should differ strongly in yaw-related gyroscope features, while sudden acceleration and braking should be separable through longitudinal acceleration and pitch/roll dynamics.
+
+The evaluation framework emphasises generalisation across drivers. Driver behaviour can introduce subject-specific signal patterns, so random splits may overstate real-world performance by placing highly similar windows from the same driver in both training and test sets. LODO cross-validation is therefore the preferred design when true driver IDs are available.
+
+The conceptual pipeline can be viewed as four stages. First, the sensor transforms vehicle movement into six numeric channels. Second, preprocessing converts irregular or continuous records into labelled windows. Third, a feature extractor or neural network maps each window into a representation suitable for classification. Fourth, the classifier assigns one of four manoeuvre labels. Errors can enter at every stage. Sensor placement can alter axis orientation, windowing can cut a manoeuvre too early or too late, feature extraction can discard useful information, and the classifier can overfit to patterns that do not generalise. A rigorous report must therefore describe the full pipeline rather than only the final model scores.
+
+\subsection{Identified Gaps}
+
+Three gaps motivate this research. First, the local dataset version lacks explicit driver IDs in the raw and processed files, making genuine driver-independent validation difficult. Second, the dataset is small and controlled, so results may not transfer directly to different road surfaces, vehicles, weather, phone/sensor placements, or driver populations. Third, high model performance alone does not explain whether the classifier is using physically meaningful signals. This report addresses these gaps by comparing multiple model families, reporting non-accuracy metrics, documenting the synthetic-driver limitation, and interpreting feature importance.
+
+A further gap concerns deployment readiness. Many academic experiments stop at offline classification, but a real driver-monitoring system must detect events continuously, handle sensor drift, avoid alert fatigue, and operate within hardware constraints. The present repository does not yet implement streaming inference or online event aggregation. This makes the work best understood as an offline modelling study and a foundation for future applied development.
+
+The reviewed literature also reveals a reporting gap that is relevant to this project. Some studies report high accuracy but provide limited information about cross-driver validation, class-level errors, or leakage controls. For safety-related driver monitoring, these details are not minor technicalities. A model that performs well only for familiar drivers or familiar sensor placements may fail when deployed. This report therefore emphasises macro F1-score, kappa, fold-aware scaling, fold-contained SMOTE, and the limitation created by synthetic driver identifiers.
+
+\newpage
+
+\section{Methodology}
+
+\subsection{Research Design}
+
+The study uses a quantitative experimental design. Models are trained to classify four labelled driving behaviours from IMU signals. Two modelling strategies are compared. The first uses pre-extracted statistical features from 14-second windows and trains classical machine learning models. The second uses raw 28-timestep windows and trains neural sequence models. The primary outputs are macro F1-score and Cohen's kappa, supported by confusion matrices and feature-importance visualisations.
+
+The design is comparative rather than purely model-building. Each model is evaluated on the same four-class prediction task so that differences in performance can be interpreted in relation to representation choice. The classical models operate on a 61-column feature table, while the deep learning models operate on windows shaped as samples by timesteps by channels. This distinction matters because the classical models benefit from domain-informed summarisation, whereas the neural models must infer useful patterns from the raw sequence values.
+
+Macro F1-score is used because it gives equal weight to each class. In risky driving detection, minority classes should not be hidden by a high overall accuracy. Cohen's kappa is included because it measures agreement beyond chance and is useful when class distributions are not perfectly balanced. Confusion matrices are used to identify which classes are confused with each other, which is often more informative than a single scalar metric.
+
+\subsection{Dataset and Data Collection}
+
+The dataset was collected in Ankara and Isparta under dry asphalt and sunny weather conditions. The sensor setup used a Raspberry Pi Model B with an MPU6050, mounted in a black box at the centre of the dashboard with its front face upward. The vehicles were a Ford Fiesta 1.4 diesel, a Ford Fiesta 1.25 gasoline, and a Hyundai i20 1.2 gasoline. The documented population consists of three male drivers aged 27, 28, and 37. Sudden lane changes were collected at approximately 30--40 km/h, while sudden acceleration and sudden deceleration were collected at approximately 70--80 km/h.
+
+The local raw file contains 1,114 labelled sensor rows. The label column is named \texttt{Target(Class)}, and the sensor columns are \texttt{GyroX}, \texttt{GyroY}, \texttt{GyroZ}, \texttt{AccX}, \texttt{AccY}, and \texttt{AccZ}. The 14-second processed feature file contains 1,102 rows and 61 columns. The small difference between raw rows and feature rows is expected because windowing and feature construction can remove boundary records or produce one row per summarised segment. The class distribution is moderately imbalanced but not extreme, with sudden left turn represented most often in the local raw file and sudden brake represented least often.
+
+\begin{table}[H]
+  \centering
+  \caption{Data collection summary}
+  \label{tab:data_collection}
+  \begin{tabular}{ll}
+    \toprule
+    \textbf{Parameter} & \textbf{Value} \\
+    \midrule
+    Sensor & MPU6050 accelerometer and gyroscope \\
+    Computing device & Raspberry Pi Model B / Raspberry Pi 3 Model B documentation \\
+    Sampling rate & Approximately 2 samples per second \\
+    Channels & AccX, AccY, AccZ, GyroX, GyroY, GyroZ \\
+    Classes & Sudden acceleration, right turn, left turn, sudden brake \\
+    Local raw rows & 1,114 rows \\
+    Feature matrix & 1,102 rows and 61 columns for 14-second features \\
+    Best documented window & 14 seconds, equal to about 28 samples \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Local class distribution}
+  \label{tab:class_distribution}
+  \begin{tabular}{lrr}
+    \toprule
+    \textbf{Class} & \textbf{Raw rows} & \textbf{14-second feature rows} \\
+    \midrule
+    Sudden acceleration & 252 & 249 \\
+    Sudden right turn & 288 & 285 \\
+    Sudden left turn & 350 & 347 \\
+    Sudden brake & 224 & 221 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Data Preparation}
+
+For classical machine learning, the project loads the 14-second feature file from \texttt{data/processed/Features By Window Size/features\_14.csv}. The target column is standardised to \texttt{label}. The feature matrix contains statistical summaries such as means, covariance values, sums, minima, maxima, and standard deviations across accelerometer and gyroscope channels.
+
+For deep learning, the project loads \texttt{data/raw/sensor\_raw.csv}, extracts the six sensor columns, and creates sliding windows of 28 samples with 50\% overlap. Windowing is performed within contiguous target-class segments to avoid crossing class boundaries. Labels are mapped from 1--4 to 0--3 for PyTorch cross-entropy training.
+
+Feature scaling is applied inside the modelling workflow. For classical models and neural models, the scaler is fitted on the training fold and then applied to the held-out fold. This is particularly important for SVMs and neural networks because their optimisation and distance calculations are sensitive to feature scale. It is also important for methodological integrity: if scaling parameters are computed from the entire dataset before splitting, information from the test fold can leak into the training process.
+
+Class imbalance is handled with SMOTE where appropriate. In the classical pipeline, SMOTE is applied after train-test splitting within each fold, and only to the training data. The deep learning pipeline applies SMOTE to flattened sequence windows and reshapes the synthetic examples back into three-dimensional tensors. The code includes a fallback to unresampled training data if a fold has too few samples for SMOTE to operate. This defensive design is appropriate for small grouped datasets where some folds may have sparse class coverage.
+
+\subsection{Models}
+
+The classical models are:
+\begin{itemize}
+  \item Random Forest with 200 trees and balanced class weighting.
+  \item XGBoost with multiclass log-loss evaluation.
+  \item RBF-kernel support vector machine with class weighting and probability outputs.
+\end{itemize}
+
+The deep learning models are:
+\begin{itemize}
+  \item A one-dimensional CNN with two convolutional layers, adaptive average pooling, dropout, and a fully connected classifier.
+  \item A CNN-LSTM hybrid using convolutional feature extraction followed by a bidirectional LSTM and dropout-regularised classification layer.
+\end{itemize}
+
+The Random Forest model is useful as a robust baseline because it can rank feature importance and usually performs well without extensive tuning. The SVM provides a contrasting margin-based approach that can form nonlinear decision boundaries through the radial basis function kernel. XGBoost provides a boosted-tree approach that sequentially corrects errors and often performs strongly on structured tabular data.
+
+The CNN-1D model is designed to learn local temporal patterns from the six-channel sequence window. It permutes the input from \((batch, timesteps, channels)\) to \((batch, channels, timesteps)\), applies convolutional layers, pools the temporal dimension, and classifies the resulting representation. The CNN-LSTM model first applies convolutional layers and then passes the learned temporal features through a bidirectional LSTM. In principle, this allows the model to combine short-term signal motifs with longer window-level dependencies.
+
+\subsection{Evaluation Procedure}
+
+The intended evaluation procedure is Leave-One-Driver-Out cross-validation. In each fold, scaling is fitted only on training data and applied to test data. SMOTE is also applied only to the training fold. This design follows leakage-aware evaluation practice for imbalanced supervised learning.
+
+However, because the local feature files do not contain real driver identifiers, the current implementation synthesises driver IDs using the documented per-driver manoeuvre counts. This creates a repeatable grouped-validation workflow but does not fully replace true driver-level testing. Results are therefore reported as repository experiment results under a synthetic-driver LODO approximation.
+
+The reported metrics are drawn from \texttt{results/metrics.csv}. Confusion matrices are read from the generated figure files in \texttt{results/figures/}. The report does not rerun all experiments because the repository already contains stored outputs, and preserving those outputs keeps the report aligned with the project state. A future reproducibility package should record fold-level metrics, per-class F1-scores, model hyperparameters, random seeds, and exact package versions in a single experiment log.
+
+\subsection{Ethical Considerations}
+
+Risky driving detection can affect driver privacy, insurance decisions, employment monitoring, and perceived blame. A deployable system should therefore collect only necessary data, disclose monitoring clearly, protect sensor records, and validate fairness across demographic groups and driving contexts. The present project uses a public dataset and does not process personally identifiable video, audio, or location traces in the local repository.
+
+There is also an interpretive ethical risk. A detected manoeuvre is not automatically evidence of irresponsible driving. A sudden brake may be a safe response to a hazard, and a sharp turn may be necessary to avoid a collision. Any deployed system should distinguish between event detection and judgement of fault. The appropriate use of this type of classifier is to support review, coaching, or aggregate safety analysis, not to make punitive decisions without context.
+
+\newpage
+
+\section{Findings}
+
+\subsection{Key Finding 1: Feature-Based Models Achieved the Strongest Performance}
+
+The classical feature-based models outperformed the deep learning models in the repository metrics. XGBoost achieved the highest macro F1-score and Cohen's kappa, followed closely by SVM and Random Forest.
+
+\begin{table}[H]
+  \centering
+  \caption{Model performance from repository metrics}
+  \label{tab:model_results}
+  \begin{tabular}{lrr}
+    \toprule
+    \textbf{Model} & \textbf{Macro F1} & \textbf{Cohen's Kappa} \\
+    \midrule
+    Random Forest & 0.9958 & 0.9939 \\
+    XGBoost & 0.9981 & 0.9976 \\
+    SVM & 0.9967 & 0.9951 \\
+    CNN-1D & 0.9510 & 0.9286 \\
+    CNN-LSTM & 0.8981 & 0.8571 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\linewidth]{cm_xgb.png}
+  \caption{XGBoost confusion matrix}
+  \label{fig:cm_xgb}
+\end{figure}
+
+The XGBoost confusion matrix shows only two errors across the 1,102 feature rows: one left-turn event and one brake event were classified as acceleration. This suggests that the engineered feature representation is highly separable for this dataset.
+
+The closeness of the three classical models is also notable. Random Forest, XGBoost, and SVM all achieved macro F1 values above 0.995. This indicates that the feature representation itself is a major contributor to performance. In other words, the extracted variables already encode much of the information needed to separate classes. XGBoost still provides the best result, but the practical difference between the top three models is small under the current experiment conditions.
+
+\subsection{Key Finding 2: Deep Learning Underperformed on the Available Sequence Windows}
+
+The CNN-1D model achieved macro F1 = 0.9510, while the CNN-LSTM hybrid achieved macro F1 = 0.8981. These results are materially lower than the feature-based models. The most likely explanation is that the available raw sequence set is small for neural representation learning, while the engineered features already encode strong class-separating statistics.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\linewidth]{cm_cnn-lstm.png}
+  \caption{CNN-LSTM confusion matrix}
+  \label{fig:cm_cnnlstm}
+\end{figure}
+
+The CNN-LSTM confusion matrix shows that right turns were classified cleanly in the available fold outputs, but several left-turn and brake samples were confused with acceleration. This pattern is consistent with the possibility that short, low-frequency sequence windows do not provide enough examples for a bidirectional recurrent model to learn robust class boundaries.
+
+The CNN-1D result is stronger than the CNN-LSTM result, which may reflect the simplicity of the task under the available sequence representation. A smaller convolutional model can learn local peaks and channel relationships with fewer parameters, while the recurrent hybrid introduces additional complexity. With only a limited number of windowed examples, the recurrent component may overfit or fail to learn stable temporal dependencies. This reinforces the importance of matching model complexity to dataset scale.
+
+\subsection{Key Finding 3: Gyroscope Features Were Highly Discriminative}
+
+The Random Forest feature-importance plot indicates that gyroscope-derived features dominate the highest-ranked predictors. The top features include \texttt{GyroMeanZ}, \texttt{GyroSumZ}, \texttt{GyroMinZ}, and \texttt{GyroStdZ}, alongside acceleration and covariance features such as \texttt{AccMaxY}, \texttt{GyroCovZ}, \texttt{AccMinY}, and \texttt{AccStdX}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{rf_feature_importances.png}
+  \caption{Top 20 Random Forest feature importances}
+  \label{fig:rf_importance}
+\end{figure}
+
+This aligns with physical intuition. Turns produce yaw-rate changes that should be captured by GyroZ, while acceleration and braking affect longitudinal acceleration and pitch/roll-related dynamics. The finding supports the use of both accelerometer and gyroscope channels rather than treating the accelerometer alone as sufficient.
+
+The importance of covariance and standard-deviation features also suggests that dynamic variability matters, not only average signal level. Risky manoeuvres are transient events, so a window may be characterised by abrupt changes rather than by a single sustained value. Features such as standard deviation, maximum, minimum, and covariance can capture this instability. This helps explain why the pre-extracted feature matrix provides such strong separation for tree-based and kernel-based models.
+
+\subsection{Key Finding 4: Visualised IMU Windows Show Class-Specific Signal Shapes}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\linewidth]{real_maneuvers.png}
+  \caption{Example real IMU windows for the four manoeuvre classes}
+  \label{fig:real_maneuvers}
+\end{figure}
+
+The real manoeuvre visualisation shows that the four classes exhibit distinguishable multi-axis temporal patterns. Because the sampling rate is low, the model benefits from using aggregate behaviour over the full 14-second window rather than relying on isolated point-level spikes.
+
+The visualisations also make clear that the six channels should be interpreted together. A manoeuvre may not be obvious from a single axis, but the combined pattern of longitudinal acceleration, lateral acceleration, vertical movement, roll, pitch, and yaw can form a recognisable signature. This is one reason that feature engineering across all channels is useful for the current dataset.
+
+\newpage
+
+\section{Discussion}
+
+\subsection{Interpretation of Findings}
+
+The results suggest that engineered feature representations are currently the most effective approach for this dataset. XGBoost, SVM, and Random Forest all achieved very high macro F1 and kappa values, indicating strong class separation under the implemented evaluation workflow. The superiority of XGBoost is consistent with its strength on structured tabular data, where nonlinear interactions between sensor statistics can be captured efficiently \parencite{chen2016xgboost}.
+
+The lower performance of CNN and CNN-LSTM models should not be interpreted as evidence that deep learning is unsuitable for driving-behaviour detection in general. Rather, it indicates that this local dataset is likely too small and low-frequency for the neural architectures to outperform feature engineering without additional data, augmentation, hyperparameter tuning, or pretraining. Deep learning may become more advantageous with higher-frequency signals, larger driver populations, or longer naturalistic driving records.
+
+The most important interpretation is that high offline classification performance is achievable, but the reliability of that performance depends on validation quality. The feature models appear to separate the four labelled manoeuvres almost perfectly, yet the absence of real driver IDs prevents a strong claim about unseen-driver generalisation. In a thesis or publication, this distinction should be made explicit. The model can be described as highly effective under the repository's implemented evaluation, but not yet proven as a robust cross-driver driving-behaviour detector.
+
+The results also suggest that the manoeuvre classes in this dataset are relatively clean. Controlled data collection often produces clearer labels than naturalistic driving, where events may overlap. For example, a driver may brake while turning or accelerate out of a curve. The current four-class design assumes one dominant label per window. This is reasonable for a supervised benchmark, but real-world deployment may require multi-label classification, event segmentation, or confidence-based rejection when the signal does not match any known class cleanly.
+
+\subsection{Comparison with Existing Literature}
+
+The findings agree with the broader machine-learning pattern that tree ensembles often perform strongly on tabular engineered features \parencite{breiman2001random,chen2016xgboost}. The use of SMOTE inside folds follows established imbalanced-learning methodology \parencite{chawla2002smote}. The project's interpretability layer also aligns with modern explainable-AI practice, using feature importance for classical models and Grad-CAM-style temporal highlighting for CNN decisions \parencite{selvaraju2017gradcam,lundberg2017shap}.
+
+At the same time, the findings highlight a frequent tension in applied machine learning research: more complex models are not automatically better. Deep learning architectures can be powerful, but they require sufficient data, appropriate regularisation, and careful tuning. When domain knowledge can be encoded through stable statistical features, classical methods may provide better accuracy, faster training, easier explanation, and simpler deployment. For this project, the evidence supports keeping the feature-based models as the main baseline while treating neural models as exploratory extensions.
+
+\subsection{Implications}
+
+Practically, the results indicate that a low-cost IMU setup can support accurate classification of controlled risky manoeuvres. This has implications for driver coaching, fleet safety analytics, insurance telematics, and intelligent transportation research. The high importance of gyroscope features suggests that systems relying only on acceleration may miss useful rotational information, especially for turn detection.
+
+Methodologically, the report reinforces the importance of leakage-aware validation. Safety-related models should not be selected using random splits alone, especially when overlapping windows or repeated drivers are present. Even very high metrics must be interpreted cautiously if the evaluation groups are synthetic rather than real.
+
+For system designers, the findings imply that a lightweight feature-based pipeline may be preferable to a neural model for first deployment. Feature extraction over a 14-second window followed by XGBoost or Random Forest inference is computationally modest and interpretable. A tree-based model can also be inspected after retraining to ensure that important features remain physically plausible. This matters in a safety-adjacent application where maintainers need to understand why alerts occur.
+
+For researchers, the project provides a clear next step: improve the evaluation dataset before increasing model complexity. Adding more drivers, more vehicles, and more environmental conditions would likely reveal whether the near-perfect feature-based results hold under natural variation. It would also make deep learning a fairer comparison by providing enough sequence diversity for neural models to learn general temporal patterns.
+
+\subsection{Limitations of This Study}
+
+The most important limitation is the absence of real driver IDs in the local modelling tables. The synthetic-driver LODO approximation is useful for exercising the code path, but it cannot prove robustness to unseen drivers. A second limitation is dataset size: only three drivers and three vehicles are represented. A third limitation is environmental narrowness, because the recorded conditions are sunny and dry. Fourth, the current metrics file reports macro F1 and kappa but not ROC-AUC or per-class F1 values. Finally, the repository does not yet include an end-to-end deployment benchmark measuring latency, memory use, or online detection behaviour.
+
+There are also limitations in the label space. The four classes represent selected risky manoeuvres, but they do not cover normal driving, potholes, speed bumps, emergency evasive actions, or combined behaviours. A deployed system would need a ``normal'' class or an anomaly-detection layer to avoid forcing every window into one risky category. Without such a mechanism, the classifier could produce false alerts during ordinary road disturbances.
+
+Sensor placement is another limitation. The dataset uses a dashboard-mounted sensor with a defined orientation. If the same model were used with a phone in a cup holder, a sensor mounted at a different angle, or a vehicle with different vibration characteristics, the signal distribution could change. Future models should either standardise orientation through calibration or train with diverse placements so that the classifier is not overly dependent on one installation setup.
+
+\newpage
+
+\section{Conclusions and Recommendations}
+
+\subsection{Summary of Conclusions}
+
+This project demonstrates a complete research pipeline for classifying risky driving behaviours from multi-channel IMU data. The best-performing model in the repository is XGBoost, with macro F1 = 0.9981 and Cohen's kappa = 0.9976 on the implemented feature-based evaluation. SVM and Random Forest also perform strongly. Deep learning models underperform the engineered-feature baselines, most likely because the available sequence data is small and low-frequency. Feature-importance analysis shows that gyroscope features, especially yaw-related summaries, are central to discriminating manoeuvre classes.
+
+The main research conclusion is that the combination of accelerometer and gyroscope features provides a strong signal for controlled manoeuvre classification. The practical conclusion is more cautious: the current pipeline is promising, but it should be validated with real driver grouping and broader field data before being used in a high-stakes environment. The methodological conclusion is that careful validation design, leakage prevention, and transparent limitations are as important as model selection.
+
+\subsection{Recommendations}
+
+Based on the findings, the following recommendations are made:
+\begin{itemize}
+  \item Future experiments should recover or reconstruct real driver identifiers from the original dataset files, then rerun true Leave-One-Driver-Out cross-validation.
+  \item The project should add per-class F1-score and macro ROC-AUC to \texttt{results/metrics.csv} to support fuller safety-oriented evaluation.
+  \item XGBoost should be treated as the current baseline model for feature-based risky manoeuvre classification.
+  \item Deep learning experiments should be revisited only after increasing data volume, improving sequence labelling, or adding stronger regularisation and tuning.
+  \item Any real-world deployment should validate the model under varied vehicles, sensor placements, road surfaces, traffic conditions, weather, and driver demographics.
+\end{itemize}
+
+\subsection{Future Research Directions}
+
+The next study should evaluate true driver-independent performance using real driver IDs and should compare feature subsets: accelerometer-only, gyroscope-only, and combined IMU channels. Future work should also test smaller windows for faster detection, perform nested hyperparameter optimisation, and evaluate model calibration. A deployment-focused extension should stream sensor data, classify manoeuvres online, and measure detection delay, false-alert rate, and computational cost on embedded hardware.
+
+Future research should also investigate context-aware modelling. Adding speed, road type, weather, or map context could help distinguish genuinely risky behaviour from necessary manoeuvres. Another useful extension would be semi-supervised learning on longer naturalistic driving records, where labelled risky events are sparse but unlabelled normal driving is abundant. Finally, fairness and robustness should be evaluated explicitly: a driver-monitoring system should work reliably across different driver ages, vehicle types, driving styles, and sensor placements.
+
+\newpage
+
+\printbibliography
+\newpage
+
+\appendix
+
+\section{Repository Artefacts}
+
+\begin{longtable}{p{0.35\linewidth}p{0.55\linewidth}}
+  \toprule
+  \textbf{Path} & \textbf{Purpose} \\
+  \midrule
+  \texttt{data/raw/sensor\_raw.csv} & Raw labelled IMU sensor records. \\
+  \texttt{data/processed/Features By Window Size/} & Pre-extracted feature matrices for several window sizes. \\
+  \texttt{src/loader.py} & Data loading and feature-file standardisation. \\
+  \texttt{src/features.py} & Sliding-window and feature-extraction utilities. \\
+  \texttt{src/train.py} & Classical model training and LODO-style evaluation. \\
+  \texttt{src/train\_dl.py} & CNN and CNN-LSTM training on raw windows. \\
+  \texttt{src/explain\_rf.py} & Random Forest feature-importance plot generation. \\
+  \texttt{src/explain.py} & CNN Grad-CAM explanation generation. \\
+  \texttt{results/metrics.csv} & Stored model metrics used in this report. \\
+  \bottomrule
+\end{longtable}
+
+\section{Abbreviations and Glossary}
+
+\begin{tabular}{>{\bfseries}p{0.2\linewidth} p{0.7\linewidth}}
+  \toprule
+  \textbf{Term / Abbreviation} & \textbf{Definition} \\
+  \midrule
+  CNN & Convolutional neural network. \\
+  CNN-LSTM & Hybrid neural model combining convolutional layers and long short-term memory recurrence. \\
+  IMU & Inertial measurement unit, here represented by accelerometer and gyroscope readings. \\
+  LODO & Leave-One-Driver-Out cross-validation. \\
+  SMOTE & Synthetic Minority Over-sampling Technique. \\
+  XGBoost & Extreme Gradient Boosting, a regularised gradient-boosted tree method. \\
+  \bottomrule
+\end{tabular}
+
+\end{document}

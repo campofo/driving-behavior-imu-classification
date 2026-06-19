@@ -1,0 +1,15 @@
+numpy
+pandas
+scipy
+scikit-learn
+imbalanced-learn
+torch
+torchvision
+captum
+matplotlib
+seaborn
+xgboost
+lightgbm
+mlflow
+openpyxl
+jupyter
